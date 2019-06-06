@@ -22,7 +22,7 @@ This causes a major problem, as it means the PWA will probably break when the us
 As things stand, not a lot can be done to alleviate this problem.
 The bug is reportedly resolved, but developers are still reporting this as a problem in recent iOS versions (as of 2019-06-06).
 
-## Additional impact on Locomote
+## Additional impact on Locomote
 
 This buggy behaviour had an additional impact on Locomote's query API.
 The query API is dependent on the service worker lifecycle to ensure proper operation;
@@ -39,4 +39,27 @@ Basically, the workaround involves inserting a special record with a primary key
 The query code in the service worker checks for the presence of this record before executing a query, and if the record isn't found then sends the query request to the remote server instead.
 This change ensures correct query results in the scenario described above, *provided* that a network connection is available; when a connection is not available then the query request will fail, but as outlined above, this is part of a larger problem in that case.
 
-[TODO: splashscreen loading]
+# Splashscreen on iOS
+
+PWA splashscreen behaviour on iOS is notoriously difficult to get working correctly, with problems occurring when splashscreens and other additional PWA meta data aren't properly specified in the page header.
+During testing, another additional problem seemed to be identified which prevents proper splashscreen loading.
+The process a user makes when adding a PWA to their home screen is:
+
+1. Select the _share_ icon in the web browser toolbar;
+1. Find and tap the _add to home_ button;
+1. Review and edit the PWA's name, then tap the _Add_ button.
+
+The third step it seems can be critical, as it appears to be at this step that iOS downloads the app icon and splashscreen image.
+It was noted during one test run that the app icon was slow to load and so a screenshot of the app in the browser was used instead, this suggesting that iOS only uses the specified app icon + splashscreen image _if they have successfully downloaded by the time the user taps the 'Add' button_.
+This seems to be confirmed by further testing.
+If the app is added quickly to the home screen (i.e. tap the _Add_ button on the third step as soon as the dialog appears) then the splashscreen never seems to load.
+But if the app is added slowly - i.e. pause on the third step before tapping the _Add_ button, then this seems to give iOS time to download the splashscreen, which then is shown when the PWA is launched.
+
+All of this suggests a way to possibly improve the reliability of the splashscreen on iOS.
+Functionality can be added to the service worker client code which does the following when the page is loaded:
+
+* Check if running on iOS;
+* If yes then check which of the linked splashscreen images matches the device's display characteristics;
+* If a splashscreen image is identified then create a download request for it.
+
+The downloaded image can be discarded, the point of the operation is to ensure that the correct splashscreen image has been locally cached by the service worker so that if and when the user adds the PWA to the home screen, the image can be quickly provided to the iOS subsystem handling the save-to-home functionality, hopefully by-passing the problem described above.
